@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>Moderación</title>
+<style>
+body{font:16px system-ui,sans-serif;margin:0;padding:20px;background:#111;color:#eee}
+input,button{font:inherit;padding:8px 12px;margin:4px 0}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
+.c{background:#222;padding:10px;border-radius:6px}.c img{width:100%;height:200px;object-fit:contain;background:#000}
+.r{margin-bottom:12px;max-width:640px}.r p{white-space:pre-wrap;margin:0 0 8px}.c small{color:#aaa}
+.c div{display:flex;gap:8px;margin-top:6px}.c button{flex:1;cursor:pointer;color:#fff;border:0;border-radius:4px}
+.ok{background:#2a7}.no{background:#c33}
+</style></head><body>
+<div id="login"><h2>Moderación</h2><input id="em" placeholder="usuario" autocomplete="username"><br>
+<input id="pw" type="password" placeholder="contraseña"><br><button id="go">Entrar</button> <span id="err"></span></div>
+<div id="app" hidden><h2>Peticiones (leés solo el texto)</h2><div id="reqs"></div>
+<h2>Por aprobar (votan los demás; acá podés forzar el resultado)</h2><div id="grid" class="g"></div>
+<p><button id="clean">Borrar archivos de imágenes rechazadas</button></p></div>
+<script>
+const SB='https://yntydgijvqfljotkmrwj.supabase.co',KEY='sb_publishable_0RMkaYRnG_xiTOxkmRhuSA_DtfDpvLf';
+const $=s=>document.querySelector(s);let T='';
+const H=()=>({apikey:KEY,Authorization:'Bearer '+T,'Content-Type':'application/json'});
+const J=async u=>(await fetch(SB+u,{headers:H()})).json();
+$('#go').onclick=async()=>{
+ const r=await fetch(`${SB}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('#em').value.trim().toLowerCase()+'@galeria.app',password:$('#pw').value})});
+ const d=await r.json();if(!d.access_token){$('#err').textContent='Datos incorrectos';return}
+ T=d.access_token;$('#login').hidden=true;$('#app').hidden=false;load()};
+async function load(){
+ const q=await J('/rest/v1/requests?status=eq.pending&order=created_at.asc&limit=50&select=id,message,contact,images(count)');
+ $('#reqs').textContent=q.length?'':'No hay peticiones pendientes';
+ for(const x of q){const c=document.createElement('div');c.className='c r';
+  const t=document.createElement('p');t.textContent=x.message;
+  const k=document.createElement('small');k.textContent=`${x.images[0]?.count||0} imágenes · contacto: ${x.contact||'—'}`;
+  const d=document.createElement('div');d.innerHTML='<button class="ok">Sí, ver imágenes</button><button class="no">No</button>';
+  d.children[0].onclick=()=>decide(x,c,true);d.children[1].onclick=()=>decide(x,c,false);
+  c.append(t,k,d);$('#reqs').append(c)}
+ const im=await J('/rest/v1/images?status=eq.voting&select=id,path,requests(message)&order=created_at.asc&limit=60');
+ $('#grid').innerHTML='';
+ for(const x of im){const c=document.createElement('div');c.className='c';
+  c.innerHTML='<img><small></small><div><button class="ok">Aprobar</button><button class="no">Rechazar</button></div>';
+  c.querySelector('img').src=`${SB}/storage/v1/object/public/gallery/${x.path}`;c.querySelector('small').textContent=(x.requests?.message||'').slice(0,80);
+  c.querySelector('.ok').onclick=()=>act(x,c,true);c.querySelector('.no').onclick=()=>act(x,c,false);
+  $('#grid').append(c)}}
+async function decide(x,c,ok){c.style.opacity=.4;
+ if(!ok){const l=await J(`/rest/v1/images?request_id=eq.${x.id}&select=path`);
+  if(l.length)await fetch(`${SB}/storage/v1/object/gallery`,{method:'DELETE',headers:H(),body:JSON.stringify({prefixes:l.map(i=>i.path)})});
+  await fetch(`${SB}/rest/v1/images?request_id=eq.${x.id}`,{method:'PATCH',headers:H(),body:JSON.stringify({status:'rejected'})})}
+ if(ok)await fetch(`${SB}/rest/v1/images?request_id=eq.${x.id}&status=eq.pending`,{method:'PATCH',headers:H(),body:JSON.stringify({status:'voting'})});
+ await fetch(`${SB}/rest/v1/requests?id=eq.${x.id}`,{method:'PATCH',headers:H(),body:JSON.stringify({status:ok?'accepted':'rejected'})});
+ load()}
+async function act(x,c,ok){c.style.opacity=.4;
+ await fetch(`${SB}/rest/v1/images?id=eq.${x.id}`,{method:'PATCH',headers:H(),body:JSON.stringify({status:ok?'approved':'rejected'})});c.remove()}
+$('#clean').onclick=async()=>{const l=await J('/rest/v1/images?status=eq.rejected&select=id,path&limit=100');
+ if(!l.length)return alert('No hay archivos de rechazadas');
+ const r=await fetch(`${SB}/storage/v1/object/gallery`,{method:'DELETE',headers:H(),body:JSON.stringify({prefixes:l.map(i=>i.path)})});
+ if(!r.ok)return alert('Error: '+await r.text());
+ await fetch(`${SB}/rest/v1/images?id=in.(${l.map(i=>i.id).join(',')})`,{method:'DELETE',headers:H()});alert('Borradas: '+l.length)}
+</script></body></html>
