@@ -21,8 +21,8 @@ const $=s=>document.querySelector(s);let T='';
 const H=()=>({apikey:KEY,Authorization:'Bearer '+T,'Content-Type':'application/json'});
 const J=async u=>(await fetch(SB+u,{headers:H()})).json();
 $('#go').onclick=async()=>{
- const r=await fetch(`${SB}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('#em').value.trim().toLowerCase()+'@galeria.app',password:$('#pw').value})});
- const d=await r.json();if(!d.access_token){$('#err').textContent='Datos incorrectos';return}
+ const r=await fetch(`${SB}/auth/v1/token?grant_type=password`,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('#em').value.trim().toLowerCase(),password:$('#pw').value})});
+ const d=await r.json();if(!d.access_token){$('#err').textContent='Error: '+(d.msg||d.error_description||d.message||JSON.stringify(d));return}
  T=d.access_token;$('#login').hidden=true;$('#app').hidden=false;load()};
 async function load(){
  const q=await J('/rest/v1/requests?status=eq.pending&order=created_at.asc&limit=50&select=id,message,contact,images(count)');
