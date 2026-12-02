@@ -397,7 +397,7 @@ async function show(){if(loading)return;loading=true;
 // ---- Petición con imágenes: el admin lee primero el texto; las imágenes solo se ven si acepta ----
 const rpc=(f,b)=>fetch(`${SB}/rest/v1/rpc/${f}`,{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());
 const EXT={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'};
-$('#upb').onclick=()=>{$('#qf').reset();$('#qs').textContent='';$('#qd').showModal()};
+$('#upb').onclick=()=>{$('#qs').textContent='';$('#qd').showModal()};
 $('#qf').onsubmit=async e=>{e.preventDefault();
  const m=$('#qm').value.trim(),fs=[...$('#qi').files];
  if(m.length<10)return alert('Escribí una presentación de al menos 10 caracteres');
@@ -444,8 +444,12 @@ function vvote(o,v){const x=o.x,n=x.mine===v?0:v;
   else if(!o.pend)vrefresh()})}
 $('#vpb').onclick=()=>{$('#vd').showModal();if(!VC.size)$('#vg').textContent='Cargando...';vrefresh();clearInterval(vt);vt=setInterval(vrefresh,3000)};
 $('#vd').addEventListener('close',()=>clearInterval(vt));
-$('#vd').addEventListener('click',e=>{if(e.target.closest('#lb'))return;const d=$('#vd'),r=d.getBoundingClientRect();
- if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()});
+// cerrar un diálogo al tocar fuera (solo si el toque empezó y terminó afuera, así arrastrar para seleccionar texto no lo cierra)
+function closeOutside(d,skip){let o=false;
+ const out=e=>{const r=d.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
+ d.addEventListener('pointerdown',e=>{o=!(skip&&e.target.closest(skip))&&out(e)});
+ d.addEventListener('click',e=>{if(skip&&e.target.closest(skip))return;if(o&&out(e))d.close();o=false})}
+closeOutside($('#vd'),'#lb');closeOutside($('#qd'));
 $('#vd').addEventListener('cancel',e=>{if($('#lb').classList.contains('open')&&$('#vd').contains($('#lb'))){e.preventDefault();closeLb()}});
 $('#lupa').onclick=async()=>{toggleScene();await show();scrollTo({top:0,behavior:'smooth'})};show();
 
