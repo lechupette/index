@@ -123,6 +123,21 @@ body.sn main,body.sn #eye,body.sn .fish,body.sn .leaf,body.sn #help,body.sn #fx{
  <svg id="mouse" viewBox="0 0 80 120" width="110" height="165"><rect x="8" y="6" width="64" height="108" rx="32" fill="#111" stroke="#8a0018" stroke-width="5"/><path id="mbl" d="M8 40a32 34 0 0 1 32-34v46H8z" fill="#8a0018"/><path d="M40 6v46M8 52h64" stroke="#8a0018" stroke-width="4" fill="none"/></svg>
  <p>APRETAR MUCHO MUY RÁPIDO</p><div id="bc">0 cps / 14 cps</div></div>
 
+<button id="upb" style="position:fixed;left:14px;bottom:14px;z-index:15;background:#fff;color:#8a0018;border:4px solid #8a0018;padding:8px 16px;font:inherit;cursor:pointer">subir imagen</button>
+<button id="vpb" style="position:fixed;left:14px;bottom:62px;z-index:15;background:#fff;color:#8a0018;border:4px solid #8a0018;padding:8px 16px;font:inherit;cursor:pointer">por aprobar</button>
+<dialog id="vd" style="width:min(900px,94vw);max-height:90vh;border:5px solid #8a0018;padding:18px;font:inherit">
+<h3 style="margin-top:0">Por aprobar</h3><p style="margin:0 0 10px">Con 2 pulgares arriba se queda, con 2 abajo se va.</p>
+<div id="vg" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px"></div>
+<p><button onclick="this.closest('dialog').close()">Cerrar</button></p></dialog>
+<dialog id="qd" style="max-width:440px;width:90vw;border:5px solid #8a0018;padding:18px;font:inherit"><form id="qf">
+<h3 style="margin-top:0">¿Puedo subir imágenes?</h3>
+<p>Primero se lee solo tu texto. Tus imágenes únicamente se ven si te aceptan.</p>
+<textarea id="qm" maxlength="500" rows="5" placeholder="Quién sos, qué mandás y por qué debería publicarse" style="width:100%;box-sizing:border-box;font:inherit"></textarea>
+<input id="qc" maxlength="100" placeholder="Contacto (opcional)" style="width:100%;box-sizing:border-box;font:inherit;margin:8px 0">
+<input id="qi" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple>
+<p style="margin:8px 0">Hasta 10 imágenes, 5 MB cada una.</p>
+<button id="qb">Enviar</button> <button type="button" onclick="this.closest('dialog').close()">Cerrar</button>
+<p id="qs"></p></form></dialog>
 <script>
 const $=s=>document.querySelector(s),R='imagenes/',P=R+'parallax/';
 const LEAF_EVERY=30000;
@@ -369,24 +384,50 @@ addEventListener('mousemove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHe
     e.style.rotate=q.r+'rad'})})}
  requestAnimationFrame(loop)})();
 
-// ---- Galería: 32 imágenes al azar, sin repetir, sin retroceso ----
-// Carpetas en E:\imagenes: jpg, jpeg, png, webp, gif. Archivos: jpg1.jpg ... jpg1000.jpg, png1.png, etc.
-// Cada imagen se elige al azar entre 1 y 1000 de cada carpeta, se verifica que exista y no se repite.
-const KINDS=['jpg','jpeg','png','webp','gif'];
-const ex=u=>new Promise(r=>{const i=new Image();i.onload=()=>r(1);i.onerror=()=>r(0);i.src=u});
-const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
-let deck=mix(KINDS.flatMap(d=>Array.from({length:1000},(_,i)=>`${R}${d}/${d}${i+1}.${d}`))),known=[],loading=false;
-async function pick(n){const o=[];
- while(o.length<n){
-  if(!deck.length){deck=mix(known.filter(u=>!o.includes(u)));if(!deck.length)break}
-  const b=deck.splice(-16),r=await Promise.all(b.map(ex));
-  b.forEach((u,i)=>{if(!r[i])return;if(!known.includes(u))known.push(u);o.length<n?o.push(u):deck.push(u)})}
- return o}
+// ---- Galería: 32 imágenes aprobadas al azar, desde Supabase ----
+const SB='https://yntydgijvqfljotkmrwj.supabase.co',KEY='sb_publishable_0RMkaYRnG_xiTOxkmRhuSA_DtfDpvLf',H={apikey:KEY};
+const GU=p=>`${SB}/storage/v1/object/public/gallery/${p}`;
+let loading=false;
 async function show(){if(loading)return;loading=true;
- const l=await pick(32);
- if(!l.length)console.warn('no se encontró ninguna imagen en',R);
- $('#g').innerHTML=l.map(s=>`<div class="card bl"><img loading="lazy" src="${s}" alt="" onerror="console.warn('no carga:',this.src)"></div>`).join('');
+ try{const r=await fetch(`${SB}/rest/v1/rpc/random_images`,{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify({n:32})});
+  const l=await r.json();
+  if(!Array.isArray(l)||!l.length){console.warn('no hay imágenes aprobadas todavía');loading=false;return}
+  $('#g').innerHTML=l.map(p=>`<div class="card bl"><img loading="lazy" src="${GU(p)}" alt="" onerror="console.warn('no carga:',this.src)"></div>`).join('')}
+ catch(e){console.warn('error cargando galería',e)}
  loading=false}
+// ---- Petición con imágenes: el admin lee primero el texto; las imágenes solo se ven si acepta ----
+const rpc=(f,b)=>fetch(`${SB}/rest/v1/rpc/${f}`,{method:'POST',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json());
+const EXT={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'};
+$('#upb').onclick=()=>{$('#qf').reset();$('#qs').textContent='';$('#qd').showModal()};
+$('#qf').onsubmit=async e=>{e.preventDefault();
+ const m=$('#qm').value.trim(),fs=[...$('#qi').files];
+ if(m.length<10)return alert('Escribí una presentación de al menos 10 caracteres');
+ if(!fs.length||fs.length>10)return alert('Elegí entre 1 y 10 imágenes');
+ if(fs.some(f=>!EXT[f.type]||f.size>5*1048576))return alert('Solo jpg, png, webp o gif de hasta 5 MB cada una');
+ const b=$('#qb');b.disabled=true;$('#qs').textContent='Enviando...';
+ try{const id=await rpc('create_request',{msg:m,contact:$('#qc').value.trim()});if(typeof id!=='string')throw 0;
+  for(const f of fs){const p=`${id}/${crypto.randomUUID()}.${EXT[f.type]}`;
+   if(await rpc('register_image',{req:id,p})!==true)throw 0;
+   const r=await fetch(`${SB}/storage/v1/object/gallery/${p}`,{method:'POST',headers:{...H,'Content-Type':f.type},body:f});if(!r.ok)throw 0}
+  $('#qs').textContent='Listo. Tu petición fue enviada y será revisada.';$('#qf').reset()}
+ catch(_){$('#qs').textContent='No se pudo enviar. Probá de nuevo.'}
+ b.disabled=false};
+// ---- Zona "por aprobar": pulgares arriba/abajo; con 2 votos iguales se decide ----
+let VID;try{VID=localStorage.getItem('vid')||'';if(!VID){VID=crypto.randomUUID();localStorage.setItem('vid',VID)}}catch(e){VID=crypto.randomUUID()}
+async function vload(){const d=$('#vd'),st=d.scrollTop,g=$('#vg');
+ const l=await rpc('voting_images',{vid:VID});
+ if(!Array.isArray(l)||!l.length){g.textContent='No hay nada por aprobar ahora.';return}
+ g.innerHTML='';
+ for(const x of l){const c=document.createElement('div');
+  c.innerHTML='<img style="width:100%;height:180px;object-fit:contain;background:#000"><div style="display:flex;gap:8px;margin-top:6px"></div>';
+  c.querySelector('img').src=GU(x.img_path);
+  [[1,'👍',x.ups],[-1,'👎',x.downs]].forEach(([v,e,n])=>{const b=document.createElement('button');
+   b.textContent=`${e} ${n}`;b.style.cssText='flex:1;font:inherit;cursor:pointer;padding:6px;'+(x.mine===v?'background:#8a0018;color:#fff':'');
+   b.onclick=async()=>{c.style.opacity=.5;await rpc('vote_image',{img:x.img_id,vid:VID,val:x.mine===v?0:v});await vload()};
+   c.lastChild.append(b)});
+  g.append(c)}
+ d.scrollTop=st}
+$('#vpb').onclick=()=>{$('#vd').showModal();vload()};
 $('#lupa').onclick=async()=>{toggleScene();await show();scrollTo({top:0,behavior:'smooth'})};show();
 
 // ---- Visor ampliado ----
