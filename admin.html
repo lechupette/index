@@ -5,24 +5,26 @@
 :root{--bg:#0f1115;--card:#1a1d24;--line:#2a2f3a;--tx:#e8eaf0;--mut:#8b93a5;--ok:#22a06b;--no:#d6453d;--ac:#8a0018}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:12px 20px;flex-wrap:wrap}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:12px 20px;flex-wrap:wrap}
 h1{font-size:18px;margin:0;flex:1}
+h2{font-size:16px;margin:22px 0 10px}h2 span{color:var(--mut);font-weight:400}
 nav{display:flex;gap:6px;flex-wrap:wrap}
 button{font:inherit;cursor:pointer}
 .tab{background:none;border:1px solid var(--line);color:var(--mut);padding:8px 14px;border-radius:999px}
 .tab.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
 .tab b{background:var(--ac);color:#fff;border-radius:999px;padding:0 7px;margin-left:6px;font-size:12px}
-main{max-width:1100px;margin:0 auto;padding:20px}
+main{max-width:1100px;margin:0 auto;padding:4px 20px 30px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.req{margin-bottom:12px;max-width:720px}.req p{margin:0 0 10px;white-space:pre-wrap;font-size:16px}
+.req{margin-bottom:12px}.req>p{margin:0 0 10px;white-space:pre-wrap;font-size:16px}.pend{max-width:720px}
 .meta{color:var(--mut);font-size:13px}
 .row{display:flex;gap:8px;margin-top:10px}
 .b{flex:1;border:0;border-radius:8px;padding:9px;color:#fff}.ok{background:var(--ok)}.no{background:var(--no)}
 .gh{background:none;border:1px solid var(--line);color:var(--tx);padding:8px 14px;border-radius:8px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
-.grid img{width:100%;height:220px;object-fit:cover;border-radius:6px;background:#000;cursor:zoom-in;display:block}
-.votes{display:flex;justify-content:space-between;margin-top:8px}
-.empty{color:var(--mut);padding:40px 0;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.grid .card{background:var(--bg);padding:10px}
+.grid img{width:100%;height:200px;object-fit:cover;border-radius:6px;background:#000;cursor:zoom-in;display:block}
+.votes{margin-top:8px}
+.empty{color:var(--mut);padding:18px 0}
 #lb{position:fixed;inset:0;background:#000d;display:none;align-items:center;justify-content:center;z-index:20;cursor:zoom-out}
 #lb img{width:96vw;height:96vh;object-fit:contain}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 18px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none;z-index:30}
@@ -35,25 +37,29 @@ main{max-width:1100px;margin:0 auto;padding:20px}
 <button class="b ok" style="width:100%">Entrar</button><p id="err" class="meta"></p></form></div>
 <div id="app" hidden>
 <header><h1>Moderación</h1>
-<nav><button class="tab on" data-t="req">Peticiones<b id="nq">0</b></button><button class="tab" data-t="img">Por aprobar<b id="ni">0</b></button><button class="tab" data-t="man">Mantenimiento</button></nav>
-<button id="out" class="gh">Cerrar sesión</button></header>
+<nav><button class="tab on" data-t="req">Peticiones<b id="nt">0</b></button><button class="tab" data-t="man">Mantenimiento</button></nav>
+<button id="rf" class="gh">↻ Actualizar</button><button id="out" class="gh">Cerrar sesión</button></header>
 <main>
-<section id="s-req"><div id="reqs"></div></section>
-<section id="s-img" hidden><div id="grid" class="grid"></div></section>
-<section id="s-man" hidden><div class="card"><p>Las imágenes rechazadas por votación dejan su archivo guardado en Supabase. Esto lo borra.</p><button id="clean" class="gh">Borrar archivos de imágenes rechazadas</button></div></section>
+<section id="s-req">
+<h2>Esperando tu decisión <span id="nq"></span></h2><div id="reqs"></div>
+<h2>En votación <span id="ni"></span></h2><div id="vot"></div>
+</section>
+<section id="s-man" hidden><h2>Mantenimiento</h2><div class="card"><p>Las imágenes rechazadas dejan su archivo guardado en Supabase. Esto lo borra.</p><button id="clean" class="gh">Borrar archivos de imágenes rechazadas</button></div></section>
 </main></div>
 <div id="lb"><img id="lbi" alt=""></div><div id="toast"></div>
 <script>
 const SB='https://yntydgijvqfljotkmrwj.supabase.co',KEY='sb_publishable_0RMkaYRnG_xiTOxkmRhuSA_DtfDpvLf';
-const $=s=>document.querySelector(s);let T='',sig={};
+const $=s=>document.querySelector(s);let T='',sig={},focusId=null;
 const H=()=>({apikey:KEY,Authorization:'Bearer '+T,'Content-Type':'application/json'});
 const PUB=p=>`${SB}/storage/v1/object/public/gallery/${p}`;
+const when=t=>new Date(t).toLocaleString('es');
 const ST={get(){try{return JSON.parse(localStorage.getItem('adm'))}catch(e){return null}},set(v){try{v?localStorage.setItem('adm',JSON.stringify(v)):localStorage.removeItem('adm')}catch(e){}}};
 const auth=async(b,t)=>(await fetch(`${SB}/auth/v1/token?grant_type=${t}`,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
 function save(d){T=d.access_token;ST.set({r:d.refresh_token})}
 async function refresh(){const s=ST.get();if(!s)return false;try{const d=await auth({refresh_token:s.r},'refresh_token');if(!d.access_token){ST.set(null);return false}save(d);return true}catch(e){return false}}
 async function api(u,o={}){const go=()=>fetch(SB+u,{...o,headers:{...H(),...(o.headers||{})}});let r=await go();if(r.status===401&&await refresh())r=await go();return r}
 const J=async u=>(await api(u)).json();
+const patch=(u,b)=>api(u,{method:'PATCH',body:JSON.stringify(b)});
 function toast(t){const e=$('#toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,2200)}
 function enter(){$('#login').hidden=true;$('#app').hidden=false;load();setInterval(refresh,30*60*1000);setInterval(()=>{if(!document.hidden)load()},15000)}
 $('#lf').onsubmit=async e=>{e.preventDefault();$('#err').textContent='';
@@ -61,46 +67,59 @@ $('#lf').onsubmit=async e=>{e.preventDefault();$('#err').textContent='';
   if(!d.access_token){$('#err').textContent='Error: '+(d.msg||d.error_description||d.message||JSON.stringify(d));return}
   save(d);enter()}catch(_){$('#err').textContent='Sin conexión'}};
 $('#out').onclick=()=>{ST.set(null);location.reload()};
+$('#rf').onclick=async()=>{const b=$('#rf');b.textContent='Actualizando…';sig={};try{await load();toast('Actualizado')}finally{b.textContent='↻ Actualizar'}};
 (async()=>{if(await refresh())enter()})();
-document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t===b));['req','img','man'].forEach(k=>$('#s-'+k).hidden=k!==b.dataset.t)});
+document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t===b));['req','man'].forEach(k=>$('#s-'+k).hidden=k!==b.dataset.t)});
 $('#lb').onclick=()=>$('#lb').style.display='none';
 async function load(){
- const [q,im]=await Promise.all([J('/rest/v1/requests?status=eq.pending&order=created_at.asc&limit=50&select=id,message,contact,created_at,images(count)'),J('/rest/v1/images?status=eq.voting&order=created_at.asc&limit=100&select=id,path,requests(message),votes(v)')]);
- if(!Array.isArray(q)||!Array.isArray(im))return;
- $('#nq').textContent=q.length;$('#ni').textContent=im.length;
- const sq=JSON.stringify(q),si=JSON.stringify(im);
+ const [q,v]=await Promise.all([
+  J('/rest/v1/requests?status=eq.pending&order=created_at.asc&limit=50&select=id,message,contact,created_at,images(count)'),
+  J('/rest/v1/requests?status=eq.accepted&order=created_at.asc&limit=50&select=id,message,contact,created_at,images!inner(id,path,votes(v))&images.status=eq.voting')]);
+ if(!Array.isArray(q)||!Array.isArray(v))return;
+ const n=v.reduce((a,x)=>a+x.images.length,0);
+ $('#nt').textContent=q.length;$('#nq').textContent=`(${q.length})`;$('#ni').textContent=`(${n})`;
+ const sq=JSON.stringify(q),sv=JSON.stringify(v);
  if(sq!==sig.q){sig.q=sq;drawReq(q)}
- if(si!==sig.i){sig.i=si;drawImg(im)}}
+ if(sv!==sig.v){sig.v=sv;drawVot(v)}}
 function drawReq(q){const g=$('#reqs');g.textContent='';
- if(!q.length){g.innerHTML='<div class="empty">No hay peticiones pendientes</div>';return}
- for(const x of q){const c=document.createElement('div');c.className='card req';
+ if(!q.length){g.innerHTML='<div class="empty">No hay peticiones esperando decisión</div>';return}
+ for(const x of q){const c=document.createElement('div');c.className='card req pend';
   const p=document.createElement('p');p.textContent=x.message;
   const m=document.createElement('div');m.className='meta';
-  m.textContent=`${x.images[0]?.count||0} imágenes · contacto: ${x.contact||'—'} · ${new Date(x.created_at).toLocaleString('es')}`;
+  m.textContent=`${x.images[0]?.count||0} imágenes · contacto: ${x.contact||'—'} · ${when(x.created_at)}`;
   const r=document.createElement('div');r.className='row';
   r.innerHTML='<button class="b ok">Sí, ver imágenes</button><button class="b no">No</button>';
   r.children[0].onclick=()=>decide(x,c,true);r.children[1].onclick=()=>decide(x,c,false);
   c.append(p,m,r);g.append(c)}}
-function drawImg(l){const g=$('#grid');g.textContent='';
- if(!l.length){g.innerHTML='<div class="empty">No hay imágenes por aprobar</div>';g.style.display='block';return}
- g.style.display='';
- for(const x of l){const c=document.createElement('div');c.className='card';
-  const u=x.votes.filter(v=>v.v===1).length,d=x.votes.filter(v=>v.v===-1).length;
-  c.innerHTML='<img alt=""><div class="votes"><span></span><span class="meta"></span></div><div class="row"><button class="b ok">Aprobar</button><button class="b no">Rechazar</button></div>';
-  const im=c.querySelector('img');im.src=PUB(x.path);im.onclick=()=>{$('#lbi').src=im.src;$('#lb').style.display='flex'};
-  c.querySelector('.votes span').textContent=`▲ ${u}   ▼ ${d}`;
-  c.querySelector('.meta').textContent=(x.requests?.message||'').slice(0,40);
-  c.querySelector('.ok').onclick=()=>act(x,true);c.querySelector('.no').onclick=()=>act(x,false);
-  g.append(c)}}
+function drawVot(v){const g=$('#vot');g.textContent='';
+ if(!v.length){g.innerHTML='<div class="empty">No hay imágenes en votación</div>';return}
+ for(const x of v){const c=document.createElement('div');c.className='card req';c.dataset.id=x.id;
+  const p=document.createElement('p');p.textContent=x.message;
+  const m=document.createElement('div');m.className='meta';
+  m.textContent=`${x.images.length} en votación · contacto: ${x.contact||'—'} · ${when(x.created_at)}`;
+  const r=document.createElement('div');r.className='row';r.style.maxWidth='480px';
+  r.innerHTML='<button class="b ok">Aprobar todas</button><button class="b no">Rechazar todas</button>';
+  r.children[0].onclick=()=>actAll(x,true);r.children[1].onclick=()=>actAll(x,false);
+  const gr=document.createElement('div');gr.className='grid';gr.style.marginTop='12px';
+  for(const i of x.images){const k=document.createElement('div');k.className='card';
+   const u=i.votes.filter(w=>w.v===1).length,d=i.votes.filter(w=>w.v===-1).length;
+   k.innerHTML='<img alt=""><div class="votes"></div><div class="row"><button class="b ok">Aprobar</button><button class="b no">Rechazar</button></div>';
+   const im=k.querySelector('img');im.src=PUB(i.path);im.onclick=()=>{$('#lbi').src=im.src;$('#lb').style.display='flex'};
+   k.querySelector('.votes').textContent=`▲ ${u}   ▼ ${d}`;
+   k.querySelector('.ok').onclick=()=>act(i,true);k.querySelector('.no').onclick=()=>act(i,false);
+   gr.append(k)}
+  c.append(p,m,r,gr);g.append(c);
+  if(focusId===x.id){focusId=null;c.scrollIntoView({behavior:'smooth',block:'start'})}}}
 async function decide(x,c,ok){c.style.opacity=.4;
  try{if(!ok){const l=await J(`/rest/v1/images?request_id=eq.${x.id}&select=path`);
    if(l.length)await api('/storage/v1/object/gallery',{method:'DELETE',body:JSON.stringify({prefixes:l.map(i=>i.path)})});
-   await api(`/rest/v1/images?request_id=eq.${x.id}`,{method:'PATCH',body:JSON.stringify({status:'rejected'})})}
-  else await api(`/rest/v1/images?request_id=eq.${x.id}&status=eq.pending`,{method:'PATCH',body:JSON.stringify({status:'voting'})});
-  await api(`/rest/v1/requests?id=eq.${x.id}`,{method:'PATCH',body:JSON.stringify({status:ok?'accepted':'rejected'})});
-  toast(ok?'Aceptada: sus imágenes pasaron a votación':'Rechazada y borrada')}catch(e){toast('Error')}
+   await patch(`/rest/v1/images?request_id=eq.${x.id}`,{status:'rejected'})}
+  else{await patch(`/rest/v1/images?request_id=eq.${x.id}&status=eq.pending`,{status:'voting'});focusId=x.id}
+  await patch(`/rest/v1/requests?id=eq.${x.id}`,{status:ok?'accepted':'rejected'});
+  toast(ok?'Aceptada: acá abajo están sus imágenes':'Rechazada y borrada')}catch(e){toast('Error')}
  sig={};load()}
-async function act(x,ok){await api(`/rest/v1/images?id=eq.${x.id}`,{method:'PATCH',body:JSON.stringify({status:ok?'approved':'rejected'})});toast(ok?'Aprobada':'Rechazada');sig={};load()}
+async function act(i,ok){await patch(`/rest/v1/images?id=eq.${i.id}`,{status:ok?'approved':'rejected'});toast(ok?'Aprobada':'Rechazada');sig={};load()}
+async function actAll(x,ok){await patch(`/rest/v1/images?request_id=eq.${x.id}&status=eq.voting`,{status:ok?'approved':'rejected'});toast(ok?'Todas aprobadas':'Todas rechazadas');sig={};load()}
 $('#clean').onclick=async()=>{let n=0;
  for(;;){const l=await J('/rest/v1/images?status=eq.rejected&select=id,path&limit=100');if(!Array.isArray(l)||!l.length)break;
   const r=await api('/storage/v1/object/gallery',{method:'DELETE',body:JSON.stringify({prefixes:l.map(i=>i.path)})});if(!r.ok){toast('Error borrando');return}
