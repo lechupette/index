@@ -432,7 +432,9 @@ function vsync(l){const g=$('#vg');
    c.querySelectorAll('button').forEach((b,i)=>{b.style.cssText='flex:1;font:inherit;cursor:pointer;padding:6px';b.onclick=()=>vvote(o,i?-1:1)})}
   else if(!o.pend)o.x={...o.x,ups:x.ups,downs:x.downs,mine:x.mine};
   vpaint(o.c,o.x)}}
-async function vrefresh(){const l=await rpc('voting_images',{vid:VID});if(Array.isArray(l))vsync(l)}
+let vbusy=false;
+async function vrefresh(){if(vbusy||document.hidden)return;vbusy=true;try{const l=await rpc('voting_images',{vid:VID});if(Array.isArray(l))vsync(l)}catch(e){}vbusy=false}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&$('#vd').open)vrefresh()});
 function vvote(o,v){const x=o.x,n=x.mine===v?0:v;
  if(x.mine===1)x.ups--;if(x.mine===-1)x.downs--;
  if(n===1)x.ups++;if(n===-1)x.downs++;x.mine=n;vpaint(o.c,x);
@@ -440,7 +442,7 @@ function vvote(o,v){const x=o.x,n=x.mine===v?0:v;
  o.q=(o.q||Promise.resolve()).then(()=>rpc('vote_image',{img:x.img_id,vid:VID,val:n})).then(r=>{o.pend--;
   if(r==='approved'||r==='rejected'||r==='closed'){o.c.style.opacity=.3;setTimeout(()=>{o.c.remove();VC.delete(x.img_id);if(!VC.size)$('#vg').textContent='No hay nada por aprobar ahora.'},600)}
   else if(!o.pend)vrefresh()})}
-$('#vpb').onclick=()=>{$('#vd').showModal();if(!VC.size)$('#vg').textContent='Cargando...';vrefresh();clearInterval(vt);vt=setInterval(vrefresh,8000)};
+$('#vpb').onclick=()=>{$('#vd').showModal();if(!VC.size)$('#vg').textContent='Cargando...';vrefresh();clearInterval(vt);vt=setInterval(vrefresh,3000)};
 $('#vd').addEventListener('close',()=>clearInterval(vt));
 $('#vd').addEventListener('click',e=>{if(e.target.closest('#lb'))return;const d=$('#vd'),r=d.getBoundingClientRect();
  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()});
